@@ -41,6 +41,44 @@ try {
 
 const sorter = new TourSorter(toursList);
 
+// --- Приветственное сообщение для новых бронирований ---
+// WELCOME_MESSAGE — ID шаблона Wazzup. Если не задан, приветствия не отправляются.
+// WELCOME_VALUES — какие поля строки подставлять в переменные шаблона, по порядку,
+// через запятую: name, tour, date, hotel. Пусто — шаблон без переменных.
+const WELCOME_TEMPLATE_ID = process.env.WELCOME_MESSAGE;
+const WELCOME_FIELDS = (process.env.WELCOME_VALUES ?? '')
+    .split(',')
+    .map((f) => f.trim().toLowerCase())
+    .filter(Boolean);
+// Метка в processed.json: при первом запуске все уже существующие строки помечаются
+// как обработанные без отправки, чтобы приветствие не ушло старым клиентам.
+const WELCOME_INIT_MARKER = '__welcome_initialized__';
+// WELCOME_TEST_PHONES — тестовый режим: номера через запятую. Если задан, приветствие
+// уходит только на эти номера, а остальные новые бронирования помечаются без отправки
+// (чтобы после снятия ограничения им не ушло старое приветствие).
+const digitsOnly = (v) => String(v ?? '').replace(/\D/g, '');
+const WELCOME_TEST_PHONES = new Set((process.env.WELCOME_TEST_PHONES ?? '').split(',').map(digitsOnly).filter(Boolean));
+
+function welcomeRowId({ phone, tourName, date }) {
+    const key = [normalizeString(phone), normalizeString(tourName), normalizeString(date)].join('|');
+    return createHash('md5')
+        .update(key + 'welcome')
+        .digest('hex');
+}
+
+function welcomeValues({ customerName, tourName, date, hotel }) {
+    const map = { name: customerName, tour: tourName, date, hotel };
+    return WELCOME_FIELDS.map((f) => map[f] ?? '');
+}
+
+async function seedWelcomeIfNeeded(data) {
+    if (await messengerController.wasProcessed(WELCOME_INIT_MARKER)) return false;
+    const ids = data.filter((row) => row[6]).map((row) => welcomeRowId({ phone: row[6], tourName: row[4] ?? '', date: row[0] ?? '' }));
+    await messengerController.markProcessedMany([...ids, WELCOME_INIT_MARKER]);
+    console.log(`[Welcome] Первый запуск: ${ids.length} существующих бронирований помечены без отправки`);
+    return true;
+}
+
 async function checkAndNotify() {
     const data = await sheetsController.pollSheets(sheetsValues.sheetId, sheetsValues.sheetRange);
 
@@ -48,6 +86,10 @@ async function checkAndNotify() {
         console.log('No changes, nothing to send');
         return;
     }
+
+    // При первом запуске с приветствием только запоминаем текущие строки, ничего не отправляем.
+    const welcomeEnabled = Boolean(WELCOME_TEMPLATE_ID);
+    if (welcomeEnabled) await seedWelcomeIfNeeded(data);
 
     try {
         for (let tourData of data) {
@@ -62,6 +104,27 @@ async function checkAndNotify() {
             const review = tourData[11] ?? '';
 
             const hasMeetingPoint = normalizeString(hotel).includes('meetingpoint') || !hotel;
+
+            if (welcomeEnabled) {
+                try {
+                    const welcomeId = welcomeRowId({ phone, tourName, date });
+                    if (WELCOME_TEST_PHONES.size > 0 && !WELCOME_TEST_PHONES.has(digitsOnly(phone))) {
+                        if (!(await messengerController.wasProcessed(welcomeId))) {
+                            await messengerController.markProcessed(welcomeId);
+                            console.log('[Welcome] Тестовый режим: номер не в списке, приветствие пропущено');
+                        }
+                    } else {
+                        await messengerController.sendTemplate({
+                            phone,
+                            rowId: welcomeId,
+                            templateId: WELCOME_TEMPLATE_ID,
+                            templateValues: welcomeValues({ customerName, tourName, date, hotel }),
+                        });
+                    }
+                } catch (err) {
+                    console.error('[Welcome] Ошибка отправки приветствия:', err);
+                }
+            }
 
             const matchKey = sorter.bestMatchKey(tourName);
             if (!matchKey) {
