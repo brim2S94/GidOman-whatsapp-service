@@ -55,17 +55,7 @@ export class MessageController {
                     templateValues: values,
                 };
 
-                if (process.env.DRY_RUN !== 'false') {
-                    console.log('[DRY RUN] Имитация отправки сообщения:', {
-                        phone,
-                        hotel,
-                        image,
-                        templateId,
-                    });
-
-                    return true;
-                }
-
+                // console.log('[DEBUG] Payload:', JSON.stringify(payload, null, 2));
                 const req = await axios.post(
                     this.apiURL,
                     {
