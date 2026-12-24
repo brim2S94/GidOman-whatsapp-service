@@ -29,16 +29,21 @@ export class MessageController {
         await fs.writeFile(FILE_PATH, JSON.stringify([...this.processedRows]), 'utf8');
     }
 
+    async markProcessedMany(rowIds) {
+        for (const rowId of rowIds) this.processedRows.add(rowId);
+        await fs.writeFile(FILE_PATH, JSON.stringify([...this.processedRows]), 'utf8');
+    }
+
     async wasProcessed(rowId) {
         return this.processedRows.has(rowId);
     }
 
-    async sendTemplate({ phone, hotel, image, rowId, templateId }) {
+    async sendTemplate({ phone, hotel, image, rowId, templateId, templateValues }) {
         if (!templateId) {
             console.warn('[MessageController] No templateId, skip send', { phone, rowId });
             return false;
         }
-        const values = hotel ? [image, hotel] : [image];
+        const values = templateValues ?? (hotel ? [image, hotel] : [image]);
 
         try {
             if (!(await this.wasProcessed(rowId))) {
