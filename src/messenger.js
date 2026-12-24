@@ -29,21 +29,16 @@ export class MessageController {
         await fs.writeFile(FILE_PATH, JSON.stringify([...this.processedRows]), 'utf8');
     }
 
-    async markProcessedMany(rowIds) {
-        for (const rowId of rowIds) this.processedRows.add(rowId);
-        await fs.writeFile(FILE_PATH, JSON.stringify([...this.processedRows]), 'utf8');
-    }
-
     async wasProcessed(rowId) {
         return this.processedRows.has(rowId);
     }
 
-    async sendTemplate({ phone, hotel, image, rowId, templateId, templateValues }) {
+    async sendTemplate({ phone, hotel, image, rowId, templateId }) {
         if (!templateId) {
             console.warn('[MessageController] No templateId, skip send', { phone, rowId });
             return false;
         }
-        const values = templateValues ?? (hotel ? [image, hotel] : [image]);
+        const values = hotel ? [image, hotel] : [image];
 
         try {
             if (!(await this.wasProcessed(rowId))) {
@@ -55,7 +50,17 @@ export class MessageController {
                     templateValues: values,
                 };
 
-                // console.log('[DEBUG] Payload:', JSON.stringify(payload, null, 2));
+                if (process.env.DRY_RUN !== 'false') {
+                    console.log('[DRY RUN] Имитация отправки сообщения:', {
+                        phone,
+                        hotel,
+                        image,
+                        templateId,
+                    });
+
+                    return true;
+                }
+
                 const req = await axios.post(
                     this.apiURL,
                     {
