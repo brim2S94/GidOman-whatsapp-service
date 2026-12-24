@@ -41,9 +41,7 @@ export class SheetsController {
 
             if (toursData?.length === 0) return null;
 
-            // Берём все строки с датой, именем, туром и телефоном: новые бронирования (для приветствия)
-            // попадают сюда сразу, без отметок ready / review.
-            const filteredTours = toursData.filter((row) => row[0] && row[1] && row[4] && row[6]);
+            const filteredTours = toursData.filter((row) => row[0] && row[1] && row[4] && row[6] && (row[10] || row[11]));
 
             if (!isEqual(filteredTours, this.prevData)) {
                 this.prevData = filteredTours;
