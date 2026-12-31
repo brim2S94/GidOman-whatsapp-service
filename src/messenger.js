@@ -50,17 +50,6 @@ export class MessageController {
                     templateValues: values,
                 };
 
-                if (process.env.DRY_RUN !== 'false') {
-                    console.log('[DRY RUN] Имитация отправки сообщения:', {
-                        phone,
-                        hotel,
-                        image,
-                        templateId,
-                    });
-
-                    return true;
-                }
-
                 const req = await axios.post(
                     this.apiURL,
                     {
@@ -78,7 +67,7 @@ export class MessageController {
                     }
                 );
                 if (req.status >= 200 && req.status < 300) {
-                    console.log({ message: 'message sent', status: req.status, date: String(new Date()) });
+                    console.log({ message: 'message sent', status: req.status, date: String(new Date()), phone: phone, rowId: rowId });
                     await this.markProcessed(rowId);
                     return true;
                 }
